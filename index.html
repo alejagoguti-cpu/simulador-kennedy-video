@@ -215,6 +215,25 @@ function volar(l) {
   gesto();
   try { W.KEN_OJO?.irAuto({ x: l.x, z: l.z, sinTarjeta: true }).catch(() => {}); } catch (e) { console.warn('volar', e); }
 }
+/* zoom: cuando termina el vuelo, la cámara se acerca (f = fracción de la distancia final) girando un poco alrededor */
+async function acercar(f = 0.38, ms = 3200, giro = 0.45) {
+  for (let i = 0; i < 40 && W.KEN_OJO?.volando; i++) await esperar(150);   // espera a que termine el vuelo
+  const T = W.KEN_T3; if (!T?.camera || !T.orbit) return;
+  const c = T.camera.position, t = T.orbit.target;
+  const off = c.clone().sub(t), r0 = off.length(), a0 = Math.atan2(off.x, off.z), h0 = off.y / r0;
+  if (T.orbit.minDistance > r0 * f * 0.9) T.orbit.minDistance = r0 * f * 0.9;
+  const t0 = performance.now(); let ultG = 0;
+  await new Promise(res => {
+    (function paso() {
+      const now = performance.now();
+      const k = Math.min(1, (now - t0) / ms), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      if (now - ultG > 700) { gesto(); ultG = now; }
+      const r = r0 * (1 - (1 - f) * e), a = a0 + giro * e, hz = Math.sqrt(1 - h0 * h0) * r;
+      c.set(t.x + Math.sin(a) * hz, t.y + h0 * r, t.z + Math.cos(a) * hz);
+      if (k < 1) W.requestAnimationFrame(paso); else res();
+    })();
+  });
+}
 function vistaGeneral() { gesto(); try { W.KEN_VISTA?.(1600, 0); } catch (e) {} }
 
 /* ---------- guion ---------- */
@@ -250,7 +269,9 @@ async function guion() {
   await escenario(false); avanza();
   await abrirCapas();
   decir('Capa del mapa', 'Humedal <em>El Burro</em>', 'así se ve hoy, con la ciudad encima');
-  volar(LUG.burro); await esperar(5000);
+  volar(LUG.burro); await esperar(1200);
+  await acercar();
+  await esperar(600);
   await pulsar('#lp-bio'); avanza();
   decir('Capa · encendida', 'Solo relaciones <em>bióticas</em>', 'la ciudad se apaga en gris y quedan las especies y sus interacciones');
   await esperar(5500);
@@ -276,6 +297,7 @@ async function guion() {
     volar(LUG[lugar]);
     await esperar(2600);
     quitarCorte();
+    if (lugar === 'burro') await acercar();
     decir('Simulación ' + n + ' · sin propuesta', t, '¿qué pasaría si no se hace nada?');
     avanza(); await esperar(4200);
     await escenario(true);
