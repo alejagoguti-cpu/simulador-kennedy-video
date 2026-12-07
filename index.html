@@ -7,21 +7,26 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,600;1,700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
-  /* estética análisis territorial urbano: pizarra + lima, Montserrat, cápsulas */
+  /* estética análisis territorial urbano: pizarra + lima, Montserrat, cápsulas.
+     Todo lo que se mueve encima del simulador anima solo transform/opacity (corre en el compositor):
+     así el cursor y los textos van fluidos aunque el simulador esté recalculando. */
   :root { --bg:#0d181f; --lima:#d4f25c; --lima-d:rgba(212,242,92,.14); --txt:#eef3f0; --txt-2:rgba(226,236,230,.74);
-    --mut:rgba(200,216,208,.5); --line:rgba(190,220,200,.14); }
+    --mut:rgba(200,216,208,.5); --line:rgba(190,220,200,.14); --ease:cubic-bezier(.22,1,.36,1); }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); font-family:Montserrat, system-ui, sans-serif; overflow:hidden; }
   #app { position:fixed; inset:0; width:100%; height:100%; border:0; display:block; }
   #escudo { position:fixed; inset:0; z-index:5; }
 
-  #cursor { position:fixed; left:0; top:0; z-index:40; width:44px; height:44px; pointer-events:none; opacity:0;
-    filter:drop-shadow(0 3px 8px rgba(0,0,0,.6)); transform:translate(-3px,-2px); }
+  #cursor { position:fixed; left:0; top:0; z-index:40; width:44px; height:44px; pointer-events:none; opacity:0; will-change:transform;
+    transition:opacity .3s; }
+  #cursor svg { width:100%; height:100%; display:block; margin:-2px 0 0 -3px; filter:drop-shadow(0 3px 8px rgba(0,0,0,.6)); transform-origin:3px 2px; }
   .onda { position:fixed; z-index:39; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; border:2px solid var(--lima); pointer-events:none; }
   .marco { position:fixed; z-index:38; border:2px solid var(--lima); border-radius:14px; pointer-events:none;
     box-shadow:0 0 0 4px var(--lima-d), 0 0 26px rgba(212,242,92,.45); }
 
-  #cap { position:fixed; left:50%; top:13vh; z-index:30; transform:translateX(-50%); width:min(820px, calc(100% - 32px)); text-align:center; pointer-events:none; }
+  #cap { position:fixed; left:50%; top:13vh; z-index:30; width:min(820px, calc(100% - 32px)); margin-left:calc(min(820px, calc(100% - 32px)) / -2);
+    text-align:center; pointer-events:none; opacity:0; transform:translateY(-14px); transition:opacity .45s var(--ease), transform .6s var(--ease); }
+  #cap.on { opacity:1; transform:none; }
   #cap .k { display:inline-block; font:500 11px 'JetBrains Mono', monospace; letter-spacing:.2em; text-transform:uppercase; color:var(--lima);
     border:1px solid rgba(212,242,92,.35); background:rgba(13,24,31,.8); border-radius:999px; padding:6px 14px; }
   #cap .t { font-weight:700; font-size:clamp(26px, 3.6vw, 48px); line-height:1.05; letter-spacing:-.02em; margin-top:12px;
@@ -31,16 +36,27 @@
   #cap .s b { color:var(--lima); font-weight:700; }
   #cap::before { content:""; position:absolute; inset:-50px -14vw -40px; z-index:-1; background:radial-gradient(ellipse at 50% 50%, rgba(13,24,31,.82), transparent 70%); }
 
+  /* corte de pitch: tapa el instante en que el simulador recalcula */
+  #corte { position:fixed; inset:0; z-index:46; display:grid; place-items:center; text-align:center; pointer-events:none; opacity:0;
+    background:radial-gradient(ellipse at center, rgba(13,24,31,.88), rgba(13,24,31,.97)); }
+  #corte .n { font-weight:800; font-size:clamp(90px, 18vw, 240px); line-height:.85; color:var(--lima); letter-spacing:-.05em; font-style:italic; }
+  #corte .l { margin-top:14px; font-weight:700; font-size:clamp(22px, 3.2vw, 42px); letter-spacing:-.02em; }
+  #corte .l em { color:var(--lima); }
+  #corte .d { margin-top:8px; font:500 12px 'JetBrains Mono', monospace; letter-spacing:.2em; text-transform:uppercase; color:var(--txt-2); }
+
   .pantalla { position:fixed; inset:0; display:grid; place-items:center; text-align:center; padding:16px;
     background:radial-gradient(110% 70% at 80% -10%, #162a36 0%, rgba(13,24,31,0) 60%), radial-gradient(70% 50% at 0% 100%, rgba(40,90,140,.22), transparent 70%), var(--bg); }
   .pantalla::after { content:""; position:absolute; inset:0; pointer-events:none; background-image:radial-gradient(rgba(212,242,92,.07) 1px, transparent 1px); background-size:26px 26px; }
   .pantalla > div { position:relative; z-index:1; }
-  .orbita { position:absolute; left:50%; top:50%; width:min(78vmin, 720px); aspect-ratio:1; margin:calc(min(78vmin, 720px) / -2) 0 0 calc(min(78vmin, 720px) / -2); pointer-events:none; opacity:.55; }
+  .orbita { position:absolute; left:50%; top:50%; width:min(78vmin, 720px); aspect-ratio:1; margin:calc(min(78vmin, 720px) / -2) 0 0 calc(min(78vmin, 720px) / -2); pointer-events:none; opacity:.55;
+    animation:gira 60s linear infinite; }
+  @keyframes gira { to { transform:rotate(360deg); } }
   .k2 { font:500 11px 'JetBrains Mono', monospace; letter-spacing:.24em; text-transform:uppercase; color:var(--lima); }
   .pantalla h1 { font-weight:700; font-size:clamp(36px, 6.4vw, 92px); line-height:.98; letter-spacing:-.03em; margin:16px 0 12px; }
   .pantalla h1 em, .pantalla h2 em { color:var(--lima); font-style:italic; }
   .pantalla p { color:var(--txt-2); margin:0 auto 26px; max-width:640px; font-size:clamp(14px, 1.6vw, 18px); }
-  #cortina { z-index:50; }
+  #cortina { z-index:50; transition:opacity 1.1s ease, visibility 0s 1.1s; }
+  #cortina.fuera { opacity:0; visibility:hidden; }
   #play { font:700 13px Montserrat, sans-serif; letter-spacing:.16em; text-transform:uppercase; color:var(--bg); background:var(--lima);
     border:0; border-radius:999px; padding:16px 34px; cursor:pointer; box-shadow:0 0 0 6px var(--lima-d); }
   #play[disabled] { opacity:.45; cursor:wait; }
@@ -51,10 +67,12 @@
   #firma em { color:var(--lima); font-style:italic; font-weight:700; }
   body.corriendo #firma { bottom:1px; font-size:10.5px; text-shadow:0 0 4px #000, 0 1px 8px rgba(0,0,0,.95); }
 
-  #barra { position:fixed; left:0; bottom:0; height:3px; width:0; z-index:45; background:var(--lima); box-shadow:0 0 12px rgba(212,242,92,.6); }
+  #barra { position:fixed; left:0; bottom:0; height:3px; width:100%; z-index:45; background:var(--lima); box-shadow:0 0 12px rgba(212,242,92,.6);
+    transform-origin:left; transform:scaleX(0); transition:transform .6s var(--ease); }
   #pausa { position:fixed; top:16px; left:50%; transform:translateX(-50%); z-index:45; font:500 11px 'JetBrains Mono', monospace; letter-spacing:.2em;
     color:var(--lima); background:rgba(13,24,31,.85); border:1px solid rgba(212,242,92,.35); padding:8px 16px; border-radius:999px; display:none; }
-  #fin { z-index:48; pointer-events:none; opacity:0; background:radial-gradient(ellipse at center, rgba(13,24,31,.6), rgba(13,24,31,.95)); }
+  #fin { z-index:48; pointer-events:none; opacity:0; transition:opacity 1.4s ease; background:radial-gradient(ellipse at center, rgba(13,24,31,.6), rgba(13,24,31,.95)); }
+  #fin.on { opacity:1; }
   #fin::after { display:none; }
   #fin h2 { font-weight:700; font-size:clamp(30px, 5vw, 70px); letter-spacing:-.025em; margin:0 0 14px; }
   #fin p { margin:0 auto; }
@@ -64,8 +82,9 @@
 <iframe id="app" src="../simulador-kennedy-guion/" title="Simulador 3D de Kennedy" allow="autoplay; fullscreen"></iframe>
 <div id="escudo"></div>
 
-<svg id="cursor" viewBox="0 0 24 24"><path d="M3 2 L3 19 L8 14.5 L11.2 21.5 L14 20.3 L10.9 13.4 L17.5 13.4 Z" fill="#d4f25c" stroke="#0d181f" stroke-width="1.3" stroke-linejoin="round"/></svg>
+<div id="cursor"><svg viewBox="0 0 24 24"><path d="M3 2 L3 19 L8 14.5 L11.2 21.5 L14 20.3 L10.9 13.4 L17.5 13.4 Z" fill="#d4f25c" stroke="#0d181f" stroke-width="1.3" stroke-linejoin="round"/></svg></div>
 <div id="cap"></div>
+<div id="corte"><div><div class="n"></div><div class="l"></div><div class="d"></div></div></div>
 <div id="barra"></div>
 <div id="firma">Elaborado por las arquitectas <em>Alejandra Gómez</em> y <em>Ana Casas</em></div>
 <div id="pausa">PAUSA · espacio para seguir</div>
@@ -81,23 +100,32 @@
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script>
 const fr = document.getElementById('app');
 const cur = document.getElementById('cursor');
+const curSvg = cur.querySelector('svg');
 const cap = document.getElementById('cap');
 const barra = document.getElementById('barra');
 let W, D;
 let pausado = false;
 const AUTO = /[?&]auto/.test(location.search);
 
-/* la interfaz del simulador toma la estética (solo dentro del video) */
+/* la interfaz del simulador toma la estética; se oculta lo que gasta y no se muestra */
 const TEMA = `
   :root { --ui-acc:#d4f25c !important; }
   body, button, input, select, .lp-sim { font-family:Montserrat, system-ui, sans-serif !important; }
-  button.on, button.con.on, .lp-sim.on, .lp-sim[aria-pressed=true] { background:#d4f25c !important; color:#0d181f !important; border-color:#d4f25c !important; }
   #kt-tour, .kt-tour, .kt-pop { display:none !important; }
+  #lp-zoom { display:none !important; }   /* segunda vista 3D: en la prueba quitarla dio ~50 % más cuadros/s */
 `;
+
+/* lugares (coordenadas del mundo del simulador) para que cada cambio se vea de cerca */
+const LUG = {
+  burro: { x: 2513, z: -315 },        // Humedal El Burro
+  americas: { x: 2350, z: 380 },      // Av. de las Américas (centro de la vista general)
+  corabastos: { x: 1572, z: 1127 },   // Corabastos
+  bavaria: { x: 3298, z: 720 },       // plan parcial Bavaria
+  castilla: { x: 3226, z: 2 },        // mercado de barrio Castilla (M02)
+};
 
 /* ---------- tiempo que respeta la pausa ---------- */
 function esperar(ms) {
@@ -111,24 +139,31 @@ function esperar(ms) {
     })();
   });
 }
-const mientras = (tw) => new Promise(res => { tw.eventCallback('onComplete', res); });
 
-/* ---------- subtítulo ---------- */
-function decir(k, t, s = '') {
-  const html = `<div class="k">${k}</div><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}`;
-  gsap.killTweensOf(cap);
-  return gsap.timeline()
-    .to(cap, { autoAlpha: 0, y: -8, duration: cap.innerHTML ? 0.25 : 0 })
-    .call(() => { cap.innerHTML = html; })
-    .fromTo(cap, { autoAlpha: 0, y: -16 }, { autoAlpha: 1, y: 0, duration: 0.6, ease: 'power3.out' });
+/* ---------- subtítulo (transición CSS, compositor) ---------- */
+async function decir(k, t, s = '') {
+  if (cap.classList.contains('on')) { cap.classList.remove('on'); await esperar(280); }
+  cap.innerHTML = `<div class="k">${k}</div><div class="t">${t}</div>${s ? `<div class="s">${s}</div>` : ''}`;
+  void cap.offsetWidth; cap.classList.add('on');
 }
-function callar() { gsap.to(cap, { autoAlpha: 0, duration: 0.4 }); }
+function callar() { cap.classList.remove('on'); }
 
-/* ---------- cursor que presiona los botones reales ---------- */
+/* ---------- corte de pitch ---------- */
+const corteEl = document.getElementById('corte');
+async function corte(n, l, d) {
+  corteEl.querySelector('.n').textContent = n;
+  corteEl.querySelector('.l').innerHTML = l;
+  corteEl.querySelector('.d').textContent = d;
+  corteEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, fill: 'forwards', easing: 'ease-out' });
+  corteEl.querySelector('.n').animate([{ transform: 'scale(1.25)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+  corteEl.querySelector('.l').animate([{ transform: 'translateY(24px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, delay: 150, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
+}
+function quitarCorte() { corteEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: 'forwards', easing: 'ease-in' }); }
+
+/* ---------- cursor (WAAPI, compositor) ---------- */
 let cx = innerWidth * 0.5, cy = innerHeight * 0.62;
-gsap.set(cur, { x: cx, y: cy });
+cur.style.transform = `translate(${cx}px, ${cy}px)`;
 const visible = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
-// busca por selector o por texto ({ t: 'texto', en: 'selector' })
 function el(q) {
   if (!D) return null;
   if (typeof q === 'string') return [...D.querySelectorAll(q)].find(visible) || D.querySelector(q);
@@ -138,52 +173,64 @@ function el(q) {
   }
   return q;
 }
-async function pulsar(q, { sinClick = false } = {}) {
+async function mover(x, y) {
+  const dist = Math.hypot(x - cx, y - cy);
+  const a = cur.animate([{ transform: `translate(${cx}px, ${cy}px)` }, { transform: `translate(${x}px, ${y}px)` }],
+    { duration: Math.min(1000, 380 + dist / 1.8), easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
+  cx = x; cy = y;
+  await a.finished.catch(() => {});
+  cur.style.transform = `translate(${x}px, ${y}px)`;
+}
+async function pulsar(q) {
   const e = el(q);
   if (!e) { console.warn('no existe', q); return false; }
   try { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
-  await esperar(60);
   const r = e.getBoundingClientRect();
-  if (!r.width) { if (!sinClick) e.click(); return true; }
+  if (!r.width) { e.click(); return true; }
   const x = r.left + r.width / 2, y = r.top + r.height / 2;
-  gsap.to(cur, { opacity: 1, duration: 0.25 });
-  const dist = Math.hypot(x - cx, y - cy);
-  await mientras(gsap.to(cur, { x, y, duration: Math.min(1.1, 0.35 + dist / 1600), ease: 'power3.inOut' }));
-  cx = x; cy = y;
-  await esperar(140);
+  cur.style.opacity = 1;
+  await mover(x, y);
+  await esperar(120);
   const m = document.createElement('div'); m.className = 'marco';
   Object.assign(m.style, { left: r.left - 5 + 'px', top: r.top - 5 + 'px', width: r.width + 10 + 'px', height: r.height + 10 + 'px' });
   document.body.appendChild(m);
-  gsap.fromTo(m, { opacity: 0, scale: 1.15 }, { opacity: 1, scale: 1, duration: 0.25, ease: 'power2.out' });
-  gsap.to(m, { opacity: 0, duration: 0.6, delay: 1.1, onComplete: () => m.remove() });
+  m.animate([{ opacity: 0, transform: 'scale(1.15)' }, { opacity: 1, transform: 'scale(1)', offset: 0.15 }, { opacity: 1, transform: 'scale(1)', offset: 0.7 }, { opacity: 0, transform: 'scale(1)' }],
+    { duration: 1800, easing: 'ease-out', fill: 'forwards' }).finished.then(() => m.remove());
   const o = document.createElement('div'); o.className = 'onda';
   Object.assign(o.style, { left: x + 'px', top: y + 'px' });
   document.body.appendChild(o);
-  gsap.fromTo(o, { scale: 0.4, opacity: 1 }, { scale: 4.2, opacity: 0, duration: 0.7, ease: 'power2.out', onComplete: () => o.remove() });
-  gsap.fromTo(cur, { scale: 1 }, { scale: 0.82, duration: 0.09, yoyo: true, repeat: 1 });
-  if (!sinClick) e.click();
+  o.animate([{ transform: 'scale(.4)', opacity: 1 }, { transform: 'scale(4.2)', opacity: 0 }], { duration: 700, easing: 'ease-out', fill: 'forwards' }).finished.then(() => o.remove());
+  curSvg.animate([{ transform: 'scale(1)' }, { transform: 'scale(.8)' }, { transform: 'scale(1)' }], { duration: 200 });
+  e.click();
   await esperar(220);
   return true;
 }
-function cursorFuera() { gsap.to(cur, { opacity: 0, duration: 0.4 }); }
+function cursorFuera() { cur.style.opacity = 0; }
 
-/* ---------- guion (botones reales del simulador) ---------- */
-const SIMS = [
-  ['01', 'Abastecimiento', 'crecimiento poblacional y abastecimiento'],
-  ['02', 'Movilidad', 'cierre vial y abastecimiento'],
-  ['03', 'Residuos', 'aumento de residuos orgánicos'],
-  ['04', 'Biodiversidad', 'migración de aves y biodiversidad'],
-  ['05', 'Población y <em>especulación</em>', 'presión inmobiliaria'],
-  ['06', 'Gobernanza', 'participación comunitaria'],
-];
-const PASOS = 1 + 3 + SIMS.length * 3 + 3 + 1 + 1;
-let hecho = 0;
-const avanza = () => { hecho++; gsap.to(barra, { width: Math.min(100, hecho / PASOS * 100) + '%', duration: 0.6 }); };
-
-function cerrarTour() {
-  // el tutorial del simulador no forma parte del video
-  const sk = el('.kt-skip'); if (sk) sk.click();
+/* ---------- cámara: vuela de cerca con la función del simulador ---------- */
+/* el simulador solo deja mover la cámara si hubo un gesto en los últimos 2,5 s (camara_quieta.js):
+   el video le avisa con un pointerdown, como si alguien tocara el mapa */
+function gesto() { try { W.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); } catch (e) { try { W.dispatchEvent(new W.Event('pointerdown')); } catch (_) {} } }
+function volar(l) {
+  gesto();
+  try { W.KEN_OJO?.irAuto({ x: l.x, z: l.z, sinTarjeta: true }).catch(() => {}); } catch (e) { console.warn('volar', e); }
 }
+function vistaGeneral() { gesto(); try { W.KEN_VISTA?.(1600, 0); } catch (e) {} }
+
+/* ---------- guion ---------- */
+const SIMS = [
+  ['01', 'Abastecimiento', 'crecimiento poblacional y abastecimiento', 'corabastos'],
+  ['02', 'Movilidad', 'cierre vial y abastecimiento', 'americas'],
+  ['03', 'Residuos', 'aumento de residuos orgánicos', 'corabastos'],
+  ['04', 'Biodiversidad', 'migración de aves y biodiversidad', 'burro'],
+  ['05', 'Población y <em>especulación</em>', 'presión inmobiliaria', 'bavaria'],
+  ['06', 'Gobernanza', 'participación comunitaria', 'castilla'],
+];
+const PASOS = 1 + 3 + SIMS.length * 2 + 3 + 1 + 1;
+let hecho = 0;
+const avanza = () => { hecho++; barra.style.transform = `scaleX(${Math.min(1, hecho / PASOS)})`; };
+
+function cerrarTour() { const sk = el('.kt-skip'); if (sk) sk.click(); }
 async function abrirCapas() {
   const sm = [...D.querySelectorAll('details > summary')].find(s => /capas del mapa/i.test(s.innerText));
   if (sm && !sm.parentElement.open) await pulsar(sm);
@@ -193,45 +240,53 @@ const escenario = (con) => pulsar(con ? 'button.con' : { t: /^Kennedy sin propue
 async function guion() {
   // 0. entrar al simulador
   decir('Simulador 3D de Kennedy', 'Modelamiento <em>dinámico</em>', 'seis simulaciones · con y sin propuesta · quince años');
-  await esperar(2200);
+  await esperar(2000);
   for (let i = 0; i < 200 && el('#urbia-start')?.disabled; i++) await esperar(300);
   if (el('#urbia-start')) await pulsar('#urbia-start');
-  avanza(); await esperar(2600);
-  cerrarTour(); await esperar(400); cerrarTour();
+  avanza(); await esperar(2400);
+  cerrarTour(); await esperar(300); cerrarTour();
 
-  // 1. capas: apagar y prender
-  decir('Paso 1', 'Las <em>capas</em> del mapa', 'Kennedy tal como está hoy, sin propuesta');
+  // 1. capas: cada una se mira de cerca, antes y después del clic
   await escenario(false); avanza();
-  await esperar(2400);
   await abrirCapas();
-  decir('Capa', 'Solo relaciones <em>bióticas</em>', 'se apaga la ciudad y quedan las especies y sus interacciones');
+  decir('Capa del mapa', 'Humedal <em>El Burro</em>', 'así se ve hoy, con la ciudad encima');
+  volar(LUG.burro); await esperar(5000);
   await pulsar('#lp-bio'); avanza();
-  await esperar(4200);
+  decir('Capa · encendida', 'Solo relaciones <em>bióticas</em>', 'la ciudad se apaga en gris y quedan las especies y sus interacciones');
+  await esperar(5500);
   await pulsar('#lp-bio');
-  decir('Capa', 'Ruido de <em>carros</em>', 'mapa de ruido en vivo según dónde van los carros');
+  decir('Capa · apagada', 'Vuelve la <em>ciudad</em>', '');
+  await esperar(2400);
+  decir('Capa del mapa', 'Av. de las <em>Américas</em>', 'el tráfico de todos los días');
+  volar(LUG.americas); await esperar(4500);
   await pulsar('#rc-btn'); avanza();
-  await esperar(4200);
+  decir('Capa · encendida', 'Ruido de <em>carros</em>', 'en rojo, las calles donde el ruido pasa el límite');
+  await esperar(5500);
   await pulsar('#rc-btn');
-  await esperar(800);
+  await esperar(900);
 
-  // 2. las seis simulaciones, sin y con propuesta
-  for (const [n, t, d] of SIMS) {
+  // 2. las seis simulaciones: clic → corte → vuelo al lugar → sin / con propuesta
+  for (const [n, t, d, lugar] of SIMS) {
     const ok = await pulsar({ t: new RegExp(t.replace(/<[^>]+>/g, '').split(' ')[0], 'i'), en: 'button.lp-sim' });
-    decir('Simulación ' + n, t, d);
-    avanza(); await esperar(3600);
+    if (!ok) console.warn('simulación no encontrada', n);
+    callar();
+    corte(n, t, d);
     cerrarTour();
-    await escenario(false);
+    await escenario(false);           // queda detrás del corte mientras el simulador recalcula
+    volar(LUG[lugar]);
+    await esperar(2600);
+    quitarCorte();
     decir('Simulación ' + n + ' · sin propuesta', t, '¿qué pasaría si no se hace nada?');
-    avanza(); await esperar(3600);
+    avanza(); await esperar(4200);
     await escenario(true);
     decir('Simulación ' + n + ' · con propuesta', t, 'la misma prueba, con la propuesta');
-    avanza(); await esperar(3800);
-    if (!ok) console.warn('simulación no encontrada', n);
+    avanza(); await esperar(4600);
   }
 
   // 3. macromodelos del tablero
-  decir('Paso 3', 'Tres <em>macromodelos</em>', 'los indicadores que evalúan cada escenario');
-  await esperar(1600);
+  vistaGeneral();
+  decir('Tablero', 'Tres <em>macromodelos</em>', 'los indicadores que evalúan cada escenario');
+  await esperar(1800);
   const MAC = [['01 Ecocéntrico', 'Ecocéntrico', 'especies · interacciones · conectividad'], ['02 Residuos', 'Circularidad de <em>recursos</em>', 'generación y aprovechamiento de residuos'], ['03 Comercio', 'Comercio <em>ecológico</em>', 'producción local y abastecimiento']];
   for (const [b, t, d] of MAC) { await pulsar({ t: new RegExp('^' + b + '$'), en: 'button' }); decir('Macromodelo', t, d); avanza(); await esperar(3200); }
 
@@ -240,7 +295,7 @@ async function guion() {
   decir('Kennedy', 'Vista <em>principal</em>', '');
   avanza(); await esperar(3200);
   cursorFuera(); callar(); avanza();
-  gsap.to('#fin', { opacity: 1, duration: 1.4 });
+  document.getElementById('fin').classList.add('on');
 }
 
 /* ---------- arranque ---------- */
@@ -252,7 +307,6 @@ async function listo() {
   const fl = D.createElement('link'); fl.rel = 'stylesheet';
   fl.href = 'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,400;0,500;0,600;0,700;0,800;1,700&display=swap';
   D.head.appendChild(fl);
-  // esperar a que el simulador deje entrar
   for (let i = 0; i < 900 && D.getElementById('urbia-start')?.disabled; i++) await esperar(200);
   const b = document.getElementById('play');
   b.disabled = false; b.textContent = '▶  Reproducir';
@@ -262,7 +316,8 @@ async function listo() {
 let corriendo = false;
 async function empezar() {
   if (corriendo) return; corriendo = true;
-  await mientras(gsap.to('#cortina', { autoAlpha: 0, duration: 1.2, ease: 'power2.inOut' }));
+  document.getElementById('cortina').classList.add('fuera');
+  await esperar(1100);
   document.body.classList.add('corriendo');
   await guion();
 }
@@ -270,7 +325,7 @@ fr.addEventListener('load', listo);
 
 addEventListener('keydown', (e) => {
   if (e.code === 'Space') { e.preventDefault(); pausado = !pausado; document.getElementById('pausa').style.display = pausado ? 'block' : 'none';
-    pausado ? gsap.globalTimeline.pause() : gsap.globalTimeline.resume(); }
+    document.getAnimations().forEach(a => pausado ? a.pause() : a.play()); }
   if (e.key === 'r' || e.key === 'R') location.reload();
 });
 </script>
