@@ -254,7 +254,18 @@ async function abrirCapas() {
   const sm = [...D.querySelectorAll('details > summary')].find(s => /capas del mapa/i.test(s.innerText));
   if (sm && !sm.parentElement.open) await pulsar(sm);
 }
-const escenario = (con) => pulsar(con ? 'button.con' : { t: /^Kennedy sin propuesta$/, en: 'button' });
+/* el simulador queda en pausa al cambiar de simulación o de escenario: si está quieto, se presiona «Correr» (y el reloj del día) */
+const quieto = () => { const R = W.KEN_RELOJ; return !!R && (R.pausaSem || R.pausa); };
+async function correr(conCursor = true) {
+  await esperar(500);
+  for (let i = 0; i < 3 && quieto(); i++) {
+    const R = W.KEN_RELOJ;
+    if (R.pausaSem) { if (conCursor) await pulsar('button.play'); else el('button.play')?.click(); }
+    if (R.pausa) { try { R.pausa = false; } catch (e) {} }
+    await esperar(500);
+  }
+}
+const escenario = async (con) => { await pulsar(con ? 'button.con' : { t: /^Kennedy sin propuesta$/, en: 'button' }); await correr(); };
 
 async function guion() {
   // 0. entrar al simulador
@@ -264,6 +275,8 @@ async function guion() {
   if (el('#urbia-start')) await pulsar('#urbia-start');
   avanza(); await esperar(2400);
   cerrarTour(); await esperar(300); cerrarTour();
+  try { W.KEN_RELOJ?.arrancar?.(); } catch (e) {}
+  await correr();
 
   // 1. capas: cada una se mira de cerca, antes y después del clic
   await escenario(false); avanza();
