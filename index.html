@@ -211,30 +211,68 @@ function cursorFuera() { cur.style.opacity = 0; }
 /* el simulador solo deja mover la cámara si hubo un gesto en los últimos 2,5 s (camara_quieta.js):
    el video le avisa con un pointerdown, como si alguien tocara el mapa */
 function gesto() { try { W.dispatchEvent(new W.PointerEvent('pointerdown', { bubbles: true })); } catch (e) { try { W.dispatchEvent(new W.Event('pointerdown')); } catch (_) {} } }
-function volar(l) {
-  gesto();
-  try { W.KEN_OJO?.irAuto({ x: l.x, z: l.z, sinTarjeta: true }).catch(() => {}); } catch (e) { console.warn('volar', e); }
-}
-/* zoom: cuando termina el vuelo, la cámara se acerca (f = fracción de la distancia final) girando un poco alrededor */
-async function acercar(f = 0.38, ms = 3200, giro = 0.45) {
-  for (let i = 0; i < 40 && W.KEN_OJO?.volando; i++) await esperar(150);   // espera a que termine el vuelo
-  const T = W.KEN_T3; if (!T?.camera || !T.orbit) return;
-  const c = T.camera.position, t = T.orbit.target;
-  const off = c.clone().sub(t), r0 = off.length(), a0 = Math.atan2(off.x, off.z), h0 = off.y / r0;
-  if (T.orbit.minDistance > r0 * f * 0.9) T.orbit.minDistance = r0 * f * 0.9;
-  const t0 = performance.now(); let ultG = 0;
-  await new Promise(res => {
+/* Vuelo propio (antes KEN_OJO.irAuto: se quedaba «volando» para siempre, el simulador dejaba de dibujar y
+   los vuelos siguientes se ignoraban → todo quedaba estático). Mueve cámara y objetivo juntos, suave, sin bloquear nada. */
+let vuelo = Promise.resolve();
+let toma = 0;   // cada movimiento nuevo cancela el anterior
+/* La cámara se mueve con el mecanismo del propio simulador: T3.anim = { t, dur, p0, c0, p1, c1 } (su bucle de dibujo
+   interpola y sigue dibujando). camara_quieta.js lo acepta si hubo un gesto reciente → gesto() antes. */
+function moverCam(tgt, pos, ms) {
+  const T = W.KEN_T3; if (!T?.camera || !T.orbit) return Promise.resolve();
+  const mi = ++toma;
+  T.siguiendo = false; T.anim = null;
+  const c = T.camera.position, t = T.orbit.target, c0 = c.clone(), t0v = t.clone(), ini = performance.now();
+  const alto = Math.min(500, c0.distanceTo(pos) * 0.2);   // arco: sube un poco a mitad de camino
+  let ultG = 0;
+  return new Promise(res => {
     (function paso() {
+      if (mi !== toma) return res();
       const now = performance.now();
-      const k = Math.min(1, (now - t0) / ms), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-      if (now - ultG > 700) { gesto(); ultG = now; }
-      const r = r0 * (1 - (1 - f) * e), a = a0 + giro * e, hz = Math.sqrt(1 - h0 * h0) * r;
-      c.set(t.x + Math.sin(a) * hz, t.y + h0 * r, t.z + Math.cos(a) * hz);
+      const k = Math.min(1, (now - ini) / ms), e = k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      if (now - ultG > 500) { gesto(); ultG = now; }
+      T.anim = null;   // que ningún vuelo del simulador pelee con la toma
+      t.set(t0v.x + (tgt.x - t0v.x) * e, t0v.y + (tgt.y - t0v.y) * e, t0v.z + (tgt.z - t0v.z) * e);
+      c.set(c0.x + (pos.x - c0.x) * e, c0.y + (pos.y - c0.y) * e + Math.sin(Math.PI * e) * alto, c0.z + (pos.z - c0.z) * e);
+      T.camera.lookAt(t);
       if (k < 1) W.requestAnimationFrame(paso); else res();
     })();
   });
 }
-function vistaGeneral() { gesto(); try { W.KEN_VISTA?.(1600, 0); } catch (e) {} }
+const V3 = (x, y, z) => new (W.KEN_T3.camera.position.constructor)(x, y, z);
+function volar(l, dist = 900, ms = 2600) {
+  if (!W.KEN_T3?.camera) return;
+  const tgt = V3(l.x, 0, l.z);
+  const dir = V3(300, 1450, 1650).normalize();   // misma dirección de mirada que la vista general, más cerca
+  vuelo = moverCam(tgt, tgt.clone().add(dir.multiplyScalar(dist)), ms);
+}
+/* zoom: cuando termina el vuelo, la cámara se acerca (f = fracción de la distancia) girando un poco */
+async function acercar(f = 0.38, ms = 3200, giro = 0.45) {
+  await vuelo;
+  const T = W.KEN_T3; if (!T?.camera || !T.orbit) return;
+  const c = T.camera.position, t = T.orbit.target, off = c.clone().sub(t);
+  const r0 = off.length(), a0 = Math.atan2(off.x, off.z), h0 = off.y / r0, r = r0 * f, hz = Math.sqrt(1 - h0 * h0) * r;
+  if (T.orbit.minDistance > r * 0.9) T.orbit.minDistance = r * 0.9;
+  await (vuelo = moverCam(t.clone(), V3(t.x + Math.sin(a0 + giro) * hz, t.y + h0 * r, t.z + Math.cos(a0 + giro) * hz), ms));
+}
+/* giro lento alrededor del objetivo (no bloquea): la toma nunca se queda quieta. Se arma con tramos cortos. */
+function girar(ang = 0.4, ms = 9000) {
+  const pedido = toma;
+  vuelo = vuelo.then(async () => {
+    const T = W.KEN_T3; if (!T?.camera || !T.orbit || pedido !== toma) return;
+    const tramos = 6;
+    for (let i = 0; i < tramos; i++) {
+      if (i && pedido + i !== toma) return;   // alguien movió la cámara: se deja de girar
+      const c = T.camera.position, t = T.orbit.target, off = c.clone().sub(t);
+      const r = Math.hypot(off.x, off.z), a = Math.atan2(off.x, off.z) + ang / tramos;
+      await moverCam(t.clone(), V3(t.x + Math.sin(a) * r, c.y, t.z + Math.cos(a) * r), ms / tramos);
+    }
+  });
+}
+function vistaGeneral() {
+  gesto(); const T = W.KEN_T3; if (!T?.camera) return;
+  const V = T.camera.position.constructor;
+  vuelo = moverCam(new V(2350, 0, 380), new V(2650, 1450, 2030), 2400);
+}
 
 /* ---------- guion ---------- */
 const SIMS = [
@@ -249,6 +287,19 @@ const PASOS = 1 + 3 + SIMS.length * 2 + 3 + 1 + 1;
 let hecho = 0;
 const avanza = () => { hecho++; barra.style.transform = `scaleX(${Math.min(1, hecho / PASOS)})`; };
 
+/* zoom_momento.js (ventanita «Zoom del momento») a veces lanza un error dentro del bucle de dibujo (T3.trasRender):
+   el bucle se corta y el 3D queda congelado. Se envuelve en try/catch y se revisa cada segundo por si lo reasignan. */
+function blindar() {
+  const T = W.KEN_T3; if (!T) return;
+  const envolver = () => {
+    const f = T.trasRender;
+    if (typeof f === 'function' && !f._blindado) {
+      const g = function (...a) { try { return f.apply(this, a); } catch (e) { /* se ignora: que el simulador siga dibujando */ } };
+      g._blindado = true; T.trasRender = g;
+    }
+  };
+  envolver(); setInterval(envolver, 1000);
+}
 function cerrarTour() { const sk = el('.kt-skip'); if (sk) sk.click(); }
 async function abrirCapas() {
   const sm = [...D.querySelectorAll('details > summary')].find(s => /capas del mapa/i.test(s.innerText));
@@ -276,6 +327,7 @@ async function guion() {
   avanza(); await esperar(2400);
   cerrarTour(); await esperar(300); cerrarTour();
   try { W.KEN_RELOJ?.arrancar?.(); } catch (e) {}
+  blindar();
   await correr();
 
   // 1. capas: cada una se mira de cerca, antes y después del clic
@@ -284,6 +336,7 @@ async function guion() {
   decir('Capa del mapa', 'Humedal <em>El Burro</em>', 'así se ve hoy, con la ciudad encima');
   volar(LUG.burro); await esperar(1200);
   await acercar();
+  girar(0.6, 14000);
   await esperar(600);
   await pulsar('#lp-bio'); avanza();
   decir('Capa · encendida', 'Solo relaciones <em>bióticas</em>', 'la ciudad se apaga en gris y quedan las especies y sus interacciones');
@@ -292,7 +345,7 @@ async function guion() {
   decir('Capa · apagada', 'Vuelve la <em>ciudad</em>', '');
   await esperar(2400);
   decir('Capa del mapa', 'Av. de las <em>Américas</em>', 'el tráfico de todos los días');
-  volar(LUG.americas); await esperar(4500);
+  volar(LUG.americas); girar(0.5, 12000); await esperar(4500);
   await pulsar('#rc-btn'); avanza();
   decir('Capa · encendida', 'Ruido de <em>carros</em>', 'en rojo, las calles donde el ruido pasa el límite');
   await esperar(5500);
@@ -311,6 +364,7 @@ async function guion() {
     await esperar(2600);
     quitarCorte();
     if (lugar === 'burro') await acercar();
+    girar(0.55, 9500);
     decir('Simulación ' + n + ' · sin propuesta', t, '¿qué pasaría si no se hace nada?');
     avanza(); await esperar(4200);
     await escenario(true);
